@@ -1,0 +1,16 @@
+{
+  "database": {
+    "driver": "{SQL Server}",
+    "server": "ANGEL\\SQLEXPRESS01",
+    "database_name": "SalesDW",
+    "trusted_connection": "yes"
+  },
+  "api": {
+    "products_url": "http://127.0.0.1:8000/products"
+  },
+  "paths": {
+    "source_dir": "data/source/",
+    "staging_dir": "data/staging/",
+    "log_file": "logs/etl.log"
+  }
+}

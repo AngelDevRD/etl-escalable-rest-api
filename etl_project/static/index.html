@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ETL Dashboard - Control de Ventas</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --primary: #38bdf8;
+            --secondary: #818cf8;
+            --text-main: #f8fafc;
+            --text-dim: #94a3b8;
+            --success: #22c55e;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 3rem;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(to right, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 1.25rem;
+        }
+
+        .card-label {
+            color: var(--text-dim);
+            font-size: .9rem;
+            margin-bottom: .5rem;
+        }
+
+        .card-value {
+            font-size: 2rem;
+            font-weight: 700;
+        }
+
+        .charts-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        @media(max-width:968px) {
+            .charts-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 1.5rem;
+            height: 320px;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 250px !important;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(56, 189, 248, .1);
+            border-left-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .badge-live {
+            background: rgba(34, 197, 94, .1);
+            color: var(--success);
+            padding: .4rem 1rem;
+            border-radius: 2rem;
+            font-size: .8rem;
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            background: var(--success);
+            border-radius: 50%;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="loading-overlay" id="loader">
+        <div class="spinner"></div>
+    </div>
+
+    <div class="header">
+        <h1>Dashboard Analítico ETL</h1>
+
+        <div class="badge-live">
+            <div class="dot"></div>
+            SISTEMA ONLINE
+        </div>
+
+    </div>
+
+    <div class="stats-grid">
+
+        <div class="card">
+            <div class="card-label">Ingresos Totales</div>
+            <div class="card-value" id="val-ingresos">$0.00</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Órdenes Procesadas</div>
+            <div class="card-value" id="val-ordenes">0</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Clientes Únicos</div>
+            <div class="card-value" id="val-clientes">0</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Catálogo Productos</div>
+            <div class="card-value" id="val-productos">0</div>
+        </div>
+
+    </div>
+
+    <div class="charts-container">
+
+        <div class="chart-card">
+            <h3 style="margin-bottom:1rem;color:var(--text-dim)">Top 10 Ventas por Categoría</h3>
+            <canvas id="ventasChart"></canvas>
+        </div>
+
+        <div class="chart-card">
+            <h3 style="margin-bottom:1rem;color:var(--text-dim)">Distribución de Inventario</h3>
+            <canvas id="inventoryChart"></canvas>
+        </div>
+
+    </div>
+
+    <script>
+
+        async function loadData() {
+
+            try {
+
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+
+                document.getElementById('val-ingresos').innerText =
+                    "$" + Number(data.ingresos || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+                document.getElementById('val-ordenes').innerText =
+                    Number(data.ordenes || 0).toLocaleString();
+
+                document.getElementById('val-clientes').innerText =
+                    Number(data.clientes || 0).toLocaleString();
+
+                document.getElementById('val-productos').innerText =
+                    Number(data.productos || 0).toLocaleString();
+
+
+                // ===== TOP 10 CATEGORIAS =====
+
+                let grafico = data.grafico || [];
+
+                const topData = grafico
+                    .sort((a, b) => b.total - a.total)
+                    .slice(0, 10);
+
+
+                // ===== GRAFICA VENTAS =====
+
+                const ctx = document.getElementById('ventasChart').getContext('2d');
+
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: topData.map(i => i.categoria),
+                        datasets: [{
+                            label: 'Ventas ($)',
+                            data: topData.map(i => i.total),
+                            backgroundColor: '#38bdf8',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            y: {
+                                ticks: { color: '#94a3b8' },
+                                grid: { color: 'rgba(255,255,255,0.05)' }
+                            },
+                            x: {
+                                ticks: {
+                                    color: '#94a3b8',
+                                    maxRotation: 45,
+                                    minRotation: 45
+                                },
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+
+
+                // ===== GRAFICA INVENTARIO =====
+
+                const ctxInv = document.getElementById('inventoryChart').getContext('2d');
+
+                new Chart(ctxInv, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Stock Alto', 'Stock Bajo', 'Agotado'],
+                        datasets: [{
+                            data: [65, 25, 10],
+                            backgroundColor: ['#22c55e', '#facc15', '#ef4444'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { color: '#94a3b8' }
+                            }
+                        },
+                        cutout: '70%'
+                    }
+                });
+
+
+            } catch (error) {
+
+                console.error(error);
+                alert("Error cargando datos");
+
+            }
+
+            document.getElementById('loader').style.display = 'none';
+
+        }
+
+        window.onload = loadData;
+
+    </script>
+
+</body>
+
+</html>
